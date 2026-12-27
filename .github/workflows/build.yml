@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,3 +16,9 @@ jobs:
         with:
           name: FlashGenAI-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk FlashGenAI.apk
+          gh release create "build-${{ github.run_number }}" FlashGenAI.apk --title "FlashGen AI" --notes "Android app" --latest
