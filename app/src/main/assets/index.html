@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>FlashGen AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            zinc: {
+              850: '#1f1f22',
+              925: '#111113',
+              950: '#09090b',
+            }
+          },
+          keyframes: {
+            shimmer: {
+              '0%': { backgroundPosition: '-200% 0' },
+              '100%': { backgroundPosition: '200% 0' }
+            }
+          },
+          animation: {
+            shimmer: 'shimmer 1.8s infinite linear'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .shimmer-bg {
+      background: linear-gradient(90deg, #18181b 25%, #27272a 50%, #18181b 75%);
+      background-size: 200% 100%;
+    }
+    html, body {
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 h-[100dvh] w-full overflow-hidden flex font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Mobile Backdrop Overlay -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 hidden md:hidden transition-opacity"></div>
+
+  <!-- Sidebar (History) -->
+  <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 bg-zinc-925 border-r border-zinc-800/80 flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
+    <div class="p-4 border-b border-zinc-800/80 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <span class="font-semibold tracking-tight text-zinc-100">FlashGen AI</span>
+      </div>
+      <button type="button" id="closeSidebarBtn" aria-label="Close sidebar" class="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition">
+        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-3">
+      <button type="button" id="newPromptBtn" class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700/80 border border-zinc-700/60 text-sm font-medium text-zinc-100 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+        <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>New Prompt</span>
+      </button>
+    </div>
+
+    <div class="px-3 pb-2 flex items-center justify-between">
+      <span class="text-xs font-medium uppercase tracking-wider text-zinc-500">History</span>
+      <button type="button" id="clearHistoryBtn" class="text-xs text-zinc-500 hover:text-red-400 transition px-2 py-1">Clear</button>
+    </div>
+
+    <div id="historyList" class="flex-1 overflow-y-auto px-3 pb-4 space-y-1.5">
+      <p id="emptyHistoryMsg" class="text-xs text-zinc-500 text-center py-8 px-4">Your generations will appear here.</p>
+    </div>
+
+    <div class="p-3 border-t border-zinc-800/80">
+      <button type="button" id="openSettingsBtn" class="w-full min-h-[44px] px-3 py-2 rounded-xl hover:bg-zinc-800/70 text-xs text-zinc-400 hover:text-zinc-100 flex items-center gap-2.5 transition">
+        <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+        </svg>
+        <span id="apiKeyStatusLabel">Set Gemini API Key</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0 h-full">
+    <!-- Top Header -->
+    <header class="h-14 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur px-3 sm:px-5 flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-2">
+        <button type="button" id="openSidebarBtn" aria-label="Open history" class="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition">
+          <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <span class="font-semibold text-sm sm:text-base tracking-tight md:hidden">FlashGen AI</span>
+        <span id="headerModeLabel" class="hidden md:inline text-sm font-medium text-zinc-400">Fast Text Generation</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-900 border border-zinc-800 text-zinc-400">
+          <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span id="statusText">Ready</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Scrollable Content -->
+    <main class="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+      <div class="max-w-3xl mx-auto space-y-5">
+
+        <!-- Segmented Mode Toggle -->
+        <div class="flex justify-center">
+          <div role="tablist" aria-label="Generation mode" class="inline-flex p-1 rounded-2xl bg-zinc-900 border border-zinc-800 shadow-inner">
+            <button
+              type="button"
+              id="modeTextBtn"
+              role="tab"
+              aria-selected="true"
+              class="relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all bg-indigo-600 text-white shadow-sm"
+            >
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h12M4 18h8" />
+              </svg>
+              <span class="pointer-events-none">Text</span>
+            </button>
+            <button
+              type="button"
+              id="modeImageBtn"
+              role="tab"
+              aria-selected="false"
+              class="relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all text-zinc-400 hover:text-zinc-100"
+            >
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span class="pointer-events-none">Image</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Prompt Card -->
+        <section class="bg-zinc-900/80 border border-zinc-800/90 rounded-2xl p-3.5 sm:p-5 shadow-xl shadow-black/20 space-y-4">
+          <textarea
+            id="promptInput"
+            rows="3"
+            placeholder="Ask anything or describe what you want to generate..."
+            class="w-full bg-zinc-950/70 border border-zinc-800 focus:border-indigo-500/80 focus:ring-1 focus:ring-indigo-500/50 rounded-xl p-3.5 text-base text-zinc-100 placeholder-zinc-500 outline-none resize-none transition"
+          ></textarea>
+
+          <!-- Text Controls -->
+          <div id="textControls" class="space-y-2.5">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <span class="text-xs text-zinc-500 shrink-0 mr-1">Tone:</span>
+              <button type="button" data-tone="Concise" class="tone-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-indigo-500/15 border-indigo-500/50 text-indigo-300">Concise</button>
+              <button type="button" data-tone="Creative" class="tone-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">Creative</button>
+              <button type="button" data-tone="Professional" class="tone-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">Professional</button>
+              <button type="button" data-tone="Casual" class="tone-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">Casual</button>
+            </div>
+          </div>
+
+          <!-- Image Controls -->
+          <div id="imageControls" class="hidden space-y-2.5">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <span class="text-xs text-zinc-500 shrink-0 mr-1">Ratio:</span>
+              <button type="button" data-ratio="1:1" class="ratio-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-indigo-500/15 border-indigo-500/50 text-indigo-300">1:1 Square</button>
+              <button type="button" data-ratio="16:9" class="ratio-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">16:9 Wide</button>
+              <button type="button" data-ratio="9:16" class="ratio-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">9:16 Portrait</button>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <span class="text-xs text-zinc-500 shrink-0 mr-1">Style:</span>
+              <button type="button" data-style="Photorealistic" class="style-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-indigo-500/15 border-indigo-500/50 text-indigo-300">Photorealistic</button>
+              <button type="button" data-style="Digital Art" class="style-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">Digital Art</button>
+              <button type="button" data-style="Minimalist" class="style-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">Minimalist</button>
+              <button type="button" data-style="3D Render" class="style-pill min-h-[44px] px-4 rounded-xl text-xs font-medium shrink-0 border transition bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200">3D Render</button>
+            </div>
+          </div>
+
+          <!-- Preset Pills -->
+          <div id="presetStrip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+          <!-- Action Row -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <span class="hidden sm:inline text-xs text-zinc-500">Press <kbd class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">Ctrl</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">Enter</kbd> to run</span>
+            <button
+              type="button"
+              id="generateBtn"
+              class="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <svg id="generateIcon" class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span id="generateBtnLabel" class="pointer-events-none">Generate</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Output Card -->
+        <section id="outputCard" class="hidden bg-zinc-900/70 border border-zinc-800/90 rounded-2xl overflow-hidden shadow-xl shadow-black/20">
+          <div class="px-4 py-3 border-b border-zinc-800/80 flex items-center justify-between gap-2 bg-zinc-925/60">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-medium text-zinc-400">Output</span>
+              <span id="latencyBadge" class="hidden px-2 py-0.5 rounded-md bg-zinc-800 text-[11px] font-mono text-emerald-400"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="downloadBtn" class="hidden min-h-[38px] px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Download</span>
+              </button>
+              <button type="button" id="copyBtn" class="min-h-[38px] px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span id="copyBtnLabel">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-4 sm:p-5">
+            <!-- Text Output -->
+            <div id="textOutput" class="whitespace-pre-wrap text-sm sm:text-base leading-relaxed text-zinc-200"></div>
+
+            <!-- Image Shimmer Skeleton -->
+            <div id="imageSkeleton" class="hidden w-full aspect-square max-h-[460px] mx-auto rounded-xl shimmer-bg animate-shimmer border border-zinc-800/80 flex items-center justify-center">
+              <span class="text-xs font-medium text-zinc-400 bg-zinc-950/70 px-3 py-1.5 rounded-full">Generating image...</span>
+            </div>
+
+            <!-- Image Output -->
+            <div id="imageOutputWrap" class="hidden flex justify-center">
+              <img id="imageOutput" alt="Generated AI image" class="max-h-[520px] w-auto rounded-xl border border-zinc-800/80 shadow-lg object-contain" />
+            </div>
+
+            <!-- Error Output -->
+            <div id="errorOutput" class="hidden text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3.5"></div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- API Key Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-zinc-100">Gemini API Key</h2>
+        <button type="button" id="closeSettingsBtn" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800">
+          <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed">
+        Stored locally on your device in <code class="text-zinc-300">localStorage</code>. Get a key from Google AI Studio to enable fast text and image generation.
+      </p>
+      <input
+        type="password"
+        id="apiKeyInput"
+        placeholder="AIza..."
+        class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3.5 py-3 text-base text-zinc-100 placeholder-zinc-600 outline-none"
+      />
+      <div class="flex justify-end gap-2">
+        <button type="button" id="saveApiKeyBtn" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white transition">Save Key</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const STORAGE_KEY_HISTORY = 'flashgen_history_v1';
+      const STORAGE_KEY_API = 'flashgen_gemini_api_key';
+
+      const TEXT_PRESETS = [
+        'Explain quantum computing simply',
+        'Write a 3-sentence sci-fi hook',
+        '5 productivity tips for developers',
+        'Draft a polite follow-up email'
+      ];
+
+      const IMAGE_PRESETS = [
+        'Cyberpunk ramen shop in the rain, neon reflections',
+        'Minimalist ceramic coffee mug on warm oak table',
+        'Isometric floating island with waterfall, cozy lighting',
+        'Astronaut standing on a bioluminescent alien beach'
+      ];
+
+      let currentMode = 'text';
+      let currentTone = 'Concise';
+      let currentRatio = '1:1';
+      let currentStyle = 'Photorealistic';
+      let isGenerating = false;
+      let lastImageDataUrl = '';
+      let lastTextOutput = '';
+      let historyItems = loadHistory();
+
+      // DOM elements
+      const sidebar = document.getElementById('sidebar');
+      const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+      const openSidebarBtn = document.getElementById('openSidebarBtn');
+      const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+      const newPromptBtn = document.getElementById('newPromptBtn');
+      const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+      const historyList = document.getElementById('historyList');
+      const emptyHistoryMsg = document.getElementById('emptyHistoryMsg');
+
+      const openSettingsBtn = document.getElementById('openSettingsBtn');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const settingsModal = document.getElementById('settingsModal');
+      const apiKeyInput = document.getElementById('apiKeyInput');
+      const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+      const apiKeyStatusLabel = document.getElementById('apiKeyStatusLabel');
+
+      const modeTextBtn = document.getElementById('modeTextBtn');
+      const modeImageBtn = document.getElementById('modeImageBtn');
+      const headerModeLabel = document.getElementById('headerModeLabel');
+      const textControls = document.getElementById('textControls');
+      const imageControls = document.getElementById('imageControls');
+      const presetStrip = document.getElementById('presetStrip');
+      const promptInput = document.getElementById('promptInput');
+      const generateBtn = document.getElementById('generateBtn');
+      const generateBtnLabel = document.getElementById('generateBtnLabel');
+
+      const statusBadge = document.getElementById('statusBadge');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+
+      const outputCard = document.getElementById('outputCard');
+      const latencyBadge = document.getElementById('latencyBadge');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const copyBtn = document.getElementById('copyBtn');
+      const copyBtnLabel = document.getElementById('copyBtnLabel');
+      const textOutput = document.getElementById('textOutput');
+      const imageSkeleton = document.getElementById('imageSkeleton');
+      const imageOutputWrap = document.getElementById('imageOutputWrap');
+      const imageOutput = document.getElementById('imageOutput');
+      const errorOutput = document.getElementById('errorOutput');
+
+      function getApiKey() {
+        return (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+      }
+
+      function updateApiKeyLabel() {
+        if (!apiKeyStatusLabel) return;
+        apiKeyStatusLabel.textContent = getApiKey() ? 'API Key Saved ✓' : 'Set Gemini API Key';
+      }
+
+      function setStatus(label, color = 'emerald') {
+        if (statusText) statusText.textContent = label;
+        if (statusDot) {
+          statusDot.className = 'w-1.5 h-1.5 rounded-full ' + (
+            color === 'amber' ? 'bg-amber-400 animate-pulse' :
+            color === 'red' ? 'bg-red-500' :
+            'bg-emerald-500'
+          );
+        }
+      }
+
+      function openSidebar() {
+        if (!sidebar || !sidebarBackdrop) return;
+        sidebar.classList.remove('-translate-x-full');
+        sidebarBackdrop.classList.remove('hidden');
+      }
+
+      function closeSidebar() {
+        if (!sidebar || !sidebarBackdrop) return;
+        sidebar.classList.add('-translate-x-full');
+        sidebarBackdrop.classList.add('hidden');
+      }
+
+      function renderPresets() {
+        if (!presetStrip) return;
+        const presets = currentMode === 'text' ? TEXT_PRESETS : IMAGE_PRESETS;
+        presetStrip.innerHTML = '';
+        presets.forEach(text => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'min-h-[44px] px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800/90 border border-zinc-800 text-xs text-zinc-400 hover:text-zinc-200 shrink-0 transition';
+          btn.textContent = text;
+          btn.addEventListener('click', () => {
+            if (promptInput) {
+              promptInput.value = text;
+              promptInput.focus();
+            }
+          });
+          presetStrip.appendChild(btn);
+        });
+      }
+
+      function setMode(mode) {
+        currentMode = mode === 'image' ? 'image' : 'text';
+        const isImg = currentMode === 'image';
+
+        if (modeTextBtn) {
+          modeTextBtn.setAttribute('aria-selected', String(!isImg));
+          modeTextBtn.className = isImg
+            ? 'relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all text-zinc-400 hover:text-zinc-100'
+            : 'relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all bg-indigo-600 text-white shadow-sm';
+        }
+        if (modeImageBtn) {
+          modeImageBtn.setAttribute('aria-selected', String(isImg));
+          modeImageBtn.className = isImg
+            ? 'relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all bg-indigo-600 text-white shadow-sm'
+            : 'relative z-10 pointer-events-auto cursor-pointer min-h-[44px] px-5 sm:px-7 rounded-xl text-sm font-medium flex items-center gap-2 transition-all text-zinc-400 hover:text-zinc-100';
+        }
+
+        if (textControls) textControls.classList.toggle('hidden', isImg);
+        if (imageControls) imageControls.classList.toggle('hidden', !isImg);
+        if (headerModeLabel) headerModeLabel.textContent = isImg ? 'AI Image Generation' : 'Fast Text Generation';
+        if (promptInput) {
+          promptInput.placeholder = isImg
+            ? 'Describe the image you want to create...'
+            : 'Ask anything or describe what you want to generate...';
+        }
+        if (generateBtnLabel) {
+          generateBtnLabel.textContent = isImg ? 'Generate Image' : 'Generate';
+        }
+
+        renderPresets();
+      }
+
+      function setupPillGroup(selector, activeAttr, onSelect) {
+        const pills = document.querySelectorAll(selector);
+        pills.forEach(pill => {
+          pill.addEventListener('click', () => {
+            pills.forEach(p => {
+              p.className = p.className
+                .replace(/bg-indigo-500\/15|border-indigo-500\/50|text-indigo-300/g, '')
+                .trim() + ' bg-zinc-950 border-zinc-800 text-zinc-400';
+            });
+            pill.className = pill.className
+              .replace(/bg-zinc-950|border-zinc-800|text-zinc-400/g, '')
+              .trim() + ' bg-indigo-500/15 border-indigo-500/50 text-indigo-300';
+            onSelect(pill.getAttribute(activeAttr));
+          });
+        });
+      }
+
+      async function fetchWithRetry(url, options, retries = 2) {
+        let lastErr;
+        for (let i = 0; i <= retries; i++) {
+          try {
+            const res = await fetch(url, options);
+            if (!res.ok) {
+              const errData = await res.json().catch(() => ({}));
+              throw new Error(errData.error?.message || `Request failed (${res.status})`);
+            }
+            return res;
+          } catch (err) {
+            lastErr = err;
+            if (i < retries) {
+              await new Promise(r => setTimeout(r, 600 * (i + 1)));
+            }
+          }
+        }
+        throw lastErr;
+      }
+
+      async function streamRenderText(fullText, targetEl) {
+        targetEl.textContent = '';
+        const chunkSize = Math.max(2, Math.floor(fullText.length / 60));
+        for (let i = 0; i < fullText.length; i += chunkSize) {
+          targetEl.textContent += fullText.slice(i, i + chunkSize);
+          await new Promise(r => setTimeout(r, 12));
+        }
+      }
+
+      function showOutputSection() {
+        if (outputCard) outputCard.classList.remove('hidden');
+        if (errorOutput) {
+          errorOutput.classList.add('hidden');
+          errorOutput.textContent = '';
+        }
+      }
+
+      function showError(msg) {
+        showOutputSection();
+        if (imageSkeleton) imageSkeleton.classList.add('hidden');
+        if (errorOutput) {
+          errorOutput.textContent = msg;
+          errorOutput.classList.remove('hidden');
+        }
+        setStatus('Error', 'red');
+      }
+
+      async function generateText(prompt) {
+        const apiKey = getApiKey();
+        if (!apiKey) {
+          settingsModal.classList.remove('hidden');
+          settingsModal.classList.add('flex');
+          throw new Error('Please enter your Gemini API key first.');
+        }
+
+        const start = performance.now();
+        showOutputSection();
+        if (textOutput) textOutput.classList.remove('hidden');
+        if (imageOutputWrap) imageOutputWrap.classList.add('hidden');
+        if (imageSkeleton) imageSkeleton.classList.add('hidden');
+        if (downloadBtn) downloadBtn.classList.add('hidden');
+        if (textOutput) textOutput.textContent = 'Thinking...';
+        if (latencyBadge) latencyBadge.classList.add('hidden');
+
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetchWithRetry(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [{
+                  text: `Respond in a ${currentTone} tone.
+
+${prompt}`
+                }]
+              }]
+            })
+          });
+          const data = await res.json();
+          const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response returned.';
+          const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+          lastTextOutput = resultText;
+          lastImageDataUrl = '';
+
+          if (latencyBadge) {
+            latencyBadge.textContent = `${elapsed}s`;
+            latencyBadge.classList.remove('hidden');
+          }
+          await streamRenderText(resultText, textOutput);
+          saveHistoryItem({ type: 'text', prompt, result: resultText, meta: currentTone, ts: Date.now() });
+          setStatus('Ready', 'emerald');
+        } catch (err) {
+          if (textOutput) textOutput.textContent = '';
+          showError(err.message || 'Text generation failed.');
+        } finally {
+          isGenerating = false;
+          if (generateBtn) generateBtn.disabled = false;
+          if (generateBtnLabel) generateBtnLabel.textContent = currentMode === 'image' ? 'Generate Image' : 'Generate';
+        }
+      }
+
+      async function generateImage(prompt) {
+        const apiKey = getApiKey();
+        if (!apiKey) {
+          settingsModal.classList.remove('hidden');
+          settingsModal.classList.add('flex');
+          throw new Error('Please enter your Gemini API key first.');
+        }
+
+        const start = performance.now();
+        showOutputSection();
+        if (textOutput) {
+          textOutput.classList.add('hidden');
+          textOutput.textContent = '';
+        }
+        if (imageOutputWrap) imageOutputWrap.classList.add('hidden');
+        if (imageSkeleton) imageSkeleton.classList.remove('hidden');
+        if (downloadBtn) downloadBtn.classList.add('hidden');
+        if (latencyBadge) latencyBadge.classList.add('hidden');
+
+        try {
+          const styledPrompt = `${prompt}, ${currentStyle} style, aspect ratio ${currentRatio}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetchWithRetry(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: styledPrompt }] }],
+              generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+            })
+          });
+          const data = await res.json();
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          const imgPart = parts.find(p => p.inlineData?.data);
+          if (!imgPart) {
+            throw new Error('No image returned by the model. Try a different prompt or verify your API key supports image generation.');
+          }
+          const mime = imgPart.inlineData.mimeType || 'image/png';
+          const dataUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
+          const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+
+          lastImageDataUrl = dataUrl;
+          lastTextOutput = '';
+          if (imageOutput) imageOutput.src = dataUrl;
+          if (imageSkeleton) imageSkeleton.classList.add('hidden');
+          if (imageOutputWrap) imageOutputWrap.classList.remove('hidden');
+          if (downloadBtn) downloadBtn.classList.remove('hidden');
+          if (latencyBadge) {
+            latencyBadge.textContent = `${elapsed}s`;
+            latencyBadge.classList.remove('hidden');
+          }
+          saveHistoryItem({ type: 'image', prompt, result: dataUrl, meta: `${currentStyle} · ${currentRatio}`, ts: Date.now() });
+          setStatus('Ready', 'emerald');
+        } catch (err) {
+          showError(err.message || 'Image generation failed.');
+        } finally {
+          isGenerating = false;
+          if (generateBtn) generateBtn.disabled = false;
+          if (generateBtnLabel) generateBtnLabel.textContent = currentMode === 'image' ? 'Generate Image' : 'Generate';
+        }
+      }
+
+      async function handleGenerate() {
+        if (isGenerating) return;
+        const prompt = (promptInput?.value || '').trim();
+        if (!prompt) {
+          promptInput?.focus();
+          return;
+        }
+        isGenerating = true;
+        if (generateBtn) generateBtn.disabled = true;
+        if (generateBtnLabel) generateBtnLabel.textContent = 'Generating...';
+        setStatus('Generating', 'amber');
+
+        try {
+          if (currentMode === 'image') {
+            await generateImage(prompt);
+          } else {
+            await generateText(prompt);
+          }
+        } catch (err) {
+          showError(err.message);
+          isGenerating = false;
+          if (generateBtn) generateBtn.disabled = false;
+          if (generateBtnLabel) generateBtnLabel.textContent = currentMode === 'image' ? 'Generate Image' : 'Generate';
+        }
+      }
+
+      function loadHistory() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORY) || '[]');
+        } catch {
+          return [];
+        }
+      }
+
+      function saveHistoryItem(item) {
+        historyItems.unshift(item);
+        historyItems = historyItems.slice(0, 25);
+        try {
+          localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyItems));
+        } catch {
+          // If localStorage quota is hit by large images, drop oldest image entries
+          historyItems = historyItems.slice(0, 8);
+          try { localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyItems)); } catch {}
+        }
+        renderHistory();
+      }
+
+      function renderHistory() {
+        if (!historyList) return;
+        Array.from(historyList.querySelectorAll('.history-item')).forEach(el => el.remove());
+        if (emptyHistoryMsg) emptyHistoryMsg.classList.toggle('hidden', historyItems.length > 0);
+
+        historyItems.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'history-item w-full text-left p-2.5 rounded-xl hover:bg-zinc-800/80 border border-transparent hover:border-zinc-700/60 flex items-center gap-2.5 transition';
+
+          if (item.type === 'image') {
+            const thumb = document.createElement('img');
+            thumb.src = item.result;
+            thumb.alt = '';
+            thumb.className = 'w-10 h-10 rounded-lg object-cover border border-zinc-700 shrink-0';
+            btn.appendChild(thumb);
+          }
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+          const title = document.createElement('div');
+          title.className = 'text-xs font-medium text-zinc-200 truncate';
+          title.textContent = item.prompt;
+          const meta = document.createElement('div');
+          meta.className = 'text-[11px] text-zinc-500 truncate';
+          meta.textContent = (item.type === 'image' ? 'Image · ' : 'Text · ') + (item.meta || '');
+          info.appendChild(title);
+          info.appendChild(meta);
+          btn.appendChild(info);
+
+          btn.addEventListener('click', () => {
+            setMode(item.type);
+            if (promptInput) promptInput.value = item.prompt;
+            showOutputSection();
+            if (item.type === 'image') {
+              lastImageDataUrl = item.result;
+              lastTextOutput = '';
+              if (textOutput) textOutput.classList.add('hidden');
+              if (imageSkeleton) imageSkeleton.classList.add('hidden');
+              if (imageOutput) imageOutput.src = item.result;
+              if (imageOutputWrap) imageOutputWrap.classList.remove('hidden');
+              if (downloadBtn) downloadBtn.classList.remove('hidden');
+            } else {
+              lastTextOutput = item.result;
+              lastImageDataUrl = '';
+              if (imageOutputWrap) imageOutputWrap.classList.add('hidden');
+              if (imageSkeleton) imageSkeleton.classList.add('hidden');
+              if (downloadBtn) downloadBtn.classList.add('hidden');
+              if (textOutput) {
+                textOutput.classList.remove('hidden');
+                textOutput.textContent = item.result;
+              }
+            }
+            closeSidebar();
+          });
+          historyList.appendChild(btn);
+        });
+      }
+
+      // Bind events
+      modeTextBtn?.addEventListener('click', () => setMode('text'));
+      modeImageBtn?.addEventListener('click', () => setMode('image'));
+      openSidebarBtn?.addEventListener('click', openSidebar);
+      closeSidebarBtn?.addEventListener('click', closeSidebar);
+      sidebarBackdrop?.addEventListener('click', closeSidebar);
+
+      newPromptBtn?.addEventListener('click', () => {
+        if (promptInput) {
+          promptInput.value = '';
+          promptInput.focus();
+        }
+        if (outputCard) outputCard.classList.add('hidden');
+        closeSidebar();
+      });
+
+      clearHistoryBtn?.addEventListener('click', () => {
+        historyItems = [];
+        localStorage.removeItem(STORAGE_KEY_HISTORY);
+        renderHistory();
+      });
+
+      openSettingsBtn?.addEventListener('click', () => {
+        if (apiKeyInput) apiKeyInput.value = getApiKey();
+        settingsModal?.classList.remove('hidden');
+        settingsModal?.classList.add('flex');
+      });
+
+      closeSettingsBtn?.addEventListener('click', () => {
+        settingsModal?.classList.add('hidden');
+        settingsModal?.classList.remove('flex');
+      });
+
+      saveApiKeyBtn?.addEventListener('click', () => {
+        const key = (apiKeyInput?.value || '').trim();
+        if (key) {
+          localStorage.setItem(STORAGE_KEY_API, key);
+        } else {
+          localStorage.removeItem(STORAGE_KEY_API);
+        }
+        updateApiKeyLabel();
+        settingsModal?.classList.add('hidden');
+        settingsModal?.classList.remove('flex');
+      });
+
+      generateBtn?.addEventListener('click', handleGenerate);
+      promptInput?.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          handleGenerate();
+        }
+      });
+
+      downloadBtn?.addEventListener('click', () => {
+        if (!lastImageDataUrl) return;
+        const a = document.createElement('a');
+        a.href = lastImageDataUrl;
+        a.download = `flashgen-${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        try {
+          if (currentMode === 'image' && lastImageDataUrl) {
+            const res = await fetch(lastImageDataUrl);
+            const blob = await res.blob();
+            if (navigator.clipboard && window.ClipboardItem) {
+              await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+            } else {
+              await navigator.clipboard.writeText(lastImageDataUrl);
+            }
+          } else {
+            await navigator.clipboard.writeText(lastTextOutput || textOutput?.textContent || '');
+          }
+          if (copyBtnLabel) copyBtnLabel.textContent = 'Copied!';
+          setTimeout(() => { if (copyBtnLabel) copyBtnLabel.textContent = 'Copy'; }, 1500);
+        } catch {
+          if (copyBtnLabel) copyBtnLabel.textContent = 'Failed';
+          setTimeout(() => { if (copyBtnLabel) copyBtnLabel.textContent = 'Copy'; }, 1500);
+        }
+      });
+
+      setupPillGroup('.tone-pill', 'data-tone', v => currentTone = v);
+      setupPillGroup('.ratio-pill', 'data-ratio', v => currentRatio = v);
+      setupPillGroup('.style-pill', 'data-style', v => currentStyle = v);
+
+      // Init
+      updateApiKeyLabel();
+      renderPresets();
+      renderHistory();
+    });
+  </script>
+</body>
+</html>
